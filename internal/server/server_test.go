@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -122,5 +124,45 @@ func TestWidgetAndAdminServe(t *testing.T) {
 	_ = ad.Body.Close()
 	if ad.StatusCode != 200 {
 		t.Fatalf("admin status = %d", ad.StatusCode)
+	}
+}
+
+func TestNewCreatesTheSampleOnlyWhenTheFileIsMissing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	if _, err := New(path); err != nil {
+		t.Fatalf("missing file: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("sample was not written: %v", err)
+	}
+}
+
+func TestNewNeverOverwritesAConfigItCannotRead(t *testing.T) {
+	for name, content := range map[string]string{
+		"missing comma": "{\n  \"name\": \"sunrise\"\n  \"min_score\": 0.3\n}\n",
+		"empty file":    "",
+		"wrong type":    `{"min_score": "high"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "shop.json")
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := New(path)
+			if err == nil || !strings.Contains(err.Error(), path) {
+				t.Fatalf("want an error naming %s, got %v", path, err)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil || string(got) != content {
+				t.Fatalf("file changed: %q (%v)", got, err)
+			}
+		})
+	}
+}
+
+func TestNewStopsWhenTheSampleCannotBeWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "no-such-folder", "shop.json")
+	if _, err := New(path); err == nil {
+		t.Fatal("want an error when the sample cannot be written")
 	}
 }

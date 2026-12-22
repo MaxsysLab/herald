@@ -38,6 +38,11 @@ becomes `0.1.0` at the first release.
   licence metadata (REUSE), dependency review, secret scan, pinned actions, and the
   OpenSSF Scorecard.
 
+### Fixed
+
+- A configuration file that cannot be read is no longer replaced by the sample. Herald
+  stops and names the file and the problem. A byte order mark is accepted.
+
 ### Known limits
 
 - The management console and its write routes have no sign-in.

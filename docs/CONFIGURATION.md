@@ -5,6 +5,8 @@ providers to use, and how strict to be. Herald writes it with permissions `0600`
 
 You can edit it in the console (`/admin`, "Configuration") or in a text editor. Saving
 from the console takes effect at once. After editing the file by hand, restart Herald.
+If the file has a mistake in it, Herald says where and does not start; your file is
+left as it is.
 
 ## The file
 

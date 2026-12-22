@@ -62,7 +62,8 @@ go run ./cmd/herald serve -addr 127.0.0.1:8080 -config my-business.local.json
   listens on port 8080 on every network interface, and the console has no sign-in, so
   use the `127.0.0.1` form unless you have read [DEPLOYMENT.md](DEPLOYMENT.md).
 - `-config` names the configuration file. If it does not exist, Herald creates it from
-  the sample café so you have something to edit. Files ending in `.local.json` are
+  the sample café so you have something to edit. If it exists but cannot be read,
+  Herald stops and says why. Files ending in `.local.json` are
   ignored by git, so your business data stays out of the repository.
 
 ## 5. Open the console

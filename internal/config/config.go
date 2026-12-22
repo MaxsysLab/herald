@@ -4,7 +4,9 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -24,14 +26,23 @@ type ProjectConfig struct {
 	MinScore  float64                   `json:"min_score"` // grounding threshold; 0 → officer default
 }
 
-// Load reads a ProjectConfig from a JSON file.
+// Load reads a ProjectConfig from a JSON file. A missing file is reported so that
+// errors.Is(err, os.ErrNotExist) holds; every other failure names the file and what
+// is wrong with it.
 func Load(path string) (*ProjectConfig, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: read %s: %w", path, err)
 	}
+	// Some Windows editors put a byte order mark at the start of a UTF-8 file.
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
 	var c ProjectConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
+		var syn *json.SyntaxError
+		if errors.As(err, &syn) {
+			line := 1 + bytes.Count(raw[:min(int(syn.Offset), len(raw))], []byte("\n"))
+			return nil, fmt.Errorf("config: parse %s: line %d: %w", path, line, err)
+		}
 		return nil, fmt.Errorf("config: parse %s: %w", path, err)
 	}
 	return &c, nil

@@ -7,7 +7,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	htmltemplate "html/template"
+	"io/fs"
 	"net/http"
 	"strconv"
 	"sync"
@@ -34,19 +36,26 @@ type Server struct {
 	widget *texttemplate.Template
 }
 
-// New builds a Server from a config file. A missing/empty path uses a built-in sample
-// config so the server is immediately runnable and demoable.
+// New builds a Server from a config file. With no path it uses the built-in sample in
+// memory; with a path that does not exist yet it writes the sample there. A file that
+// exists but cannot be read is an error, so it is never overwritten.
 func New(cfgPath string) (*Server, error) {
 	var cfg *config.ProjectConfig
 	if cfgPath != "" {
-		if c, err := config.Load(cfgPath); err == nil {
+		c, err := config.Load(cfgPath)
+		switch {
+		case err == nil:
 			cfg = c
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil, err
 		}
 	}
 	if cfg == nil {
 		cfg = DefaultConfig()
 		if cfgPath != "" {
-			_ = cfg.Save(cfgPath)
+			if err := cfg.Save(cfgPath); err != nil {
+				return nil, err
+			}
 		}
 	}
 	s := &Server{

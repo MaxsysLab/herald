@@ -54,6 +54,8 @@ becomes `0.1.0` at the first release.
   another web page cannot change the configuration. The console page itself is served
   only under `localhost`, an IP address or a name in `HERALD_CONSOLE_HOSTS`, so a
   domain pointed at the machine cannot read it.
+- The console says when a change could not be written to the configuration file, and
+  leaves things as they were, instead of reporting it saved.
 - The quick start saves your configuration and needs no `make`. It also says that
   OpenAI and Grok need the provider set as well as the key.
 - Dependabot checks the Go modules and the pinned actions monthly.

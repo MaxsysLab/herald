@@ -262,7 +262,9 @@ func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "rebuild failed: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.persist()
+	if !s.saveOrUndo(w, func() { s.cfg = prev }) {
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -280,12 +282,15 @@ func (s *Server) handleKnowledgePost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	prev := s.cfg.Knowledge
 	s.cfg.Knowledge = append(s.cfg.Knowledge, p)
 	if err := s.rebuild(); err != nil {
 		http.Error(w, "index failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.persist()
+	if !s.saveOrUndo(w, func() { s.cfg.Knowledge = prev }) {
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -341,11 +346,21 @@ func consoleHost(hostport string) bool {
 	return false
 }
 
-// persist writes the current config to disk if a path is configured. Callers hold s.mu.
-func (s *Server) persist() {
-	if s.cfgPath != "" {
-		_ = s.cfg.Save(s.cfgPath)
+// saveOrUndo writes the current config to its file, if it has one. When the write
+// fails it undoes the change, so that Herald keeps saying what a restart would load,
+// answers the request and returns false. Callers hold s.mu.
+func (s *Server) saveOrUndo(w http.ResponseWriter, undo func()) bool {
+	if s.cfgPath == "" {
+		return true
 	}
+	err := s.cfg.Save(s.cfgPath)
+	if err == nil {
+		return true
+	}
+	undo()
+	_ = s.rebuild()
+	http.Error(w, "not saved, nothing changed: "+err.Error(), http.StatusInternalServerError)
+	return false
 }
 
 func toDTO(r core.Reply) chatReplyDTO {

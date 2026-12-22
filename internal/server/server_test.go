@@ -259,3 +259,36 @@ func TestConsolePageIsServedOnlyUnderItsOwnHostNames(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleSaysWhenTheFileCannotBeWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A folder where the file was makes every write fail, whoever runs the test.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	for route, body := range map[string]string{
+		"/admin/config":    `{"profile":{"Name":"Changed"}}`,
+		"/admin/knowledge": `{"source":"kb:x","text":"changed"}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
+		req.Host = "localhost:8080"
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "not saved") {
+			t.Errorf("%s: status %d: %s", route, w.Code, w.Body)
+		}
+	}
+	want := DefaultConfig()
+	if s.cfg.Profile.Name != want.Profile.Name || len(s.cfg.Knowledge) != len(want.Knowledge) {
+		t.Errorf("an unsaved change stayed: %q, %d passages", s.cfg.Profile.Name, len(s.cfg.Knowledge))
+	}
+}

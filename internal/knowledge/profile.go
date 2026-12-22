@@ -9,7 +9,11 @@
 //     retrieved by vector similarity and always cited.
 package knowledge
 
-import "strings"
+import (
+	"slices"
+	"strings"
+	"unicode"
+)
 
 // Money keeps a price as an exact string plus currency. Prices are never floats —
 // a receptionist quoting a rounded price is a real-world failure.
@@ -74,31 +78,74 @@ type BusinessProfile struct {
 	Contacts    []Contact
 }
 
-// FindService returns the service whose name or an alias matches query
-// (case-insensitive), preferring exact matches over substring matches. Returns nil
-// when nothing matches — the officer must then defer rather than invent.
+// FindService returns the service whose name or an alias matches query as whole
+// words (case-insensitive, regular plurals included). An exact match wins; then the
+// longest name found in the query, so "iced coffee" is not taken for "coffee"; then a
+// name the query is part of. Returns nil when nothing matches — the officer must then
+// defer rather than invent.
 func (p *BusinessProfile) FindService(query string) *Service {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
+	q := Words(query)
+	if len(q) == 0 {
 		return nil
 	}
-	var substr *Service
+	var named, within *Service
+	longest := 0
 	for i := range p.Services {
 		s := &p.Services[i]
 		for _, name := range append([]string{s.Name}, s.Aliases...) {
-			n := strings.ToLower(strings.TrimSpace(name))
-			if n == "" {
+			n := Words(name)
+			if len(n) == 0 {
 				continue
 			}
-			if n == q {
+			if slices.Equal(n, q) {
 				return s
 			}
-			if substr == nil && (strings.Contains(q, n) || strings.Contains(n, q)) {
-				substr = s
+			if len(n) > longest && hasPhrase(q, n) {
+				named, longest = s, len(n)
+			}
+			if within == nil && hasPhrase(n, q) {
+				within = s
 			}
 		}
 	}
-	return substr
+	if named != nil {
+		return named
+	}
+	return within
+}
+
+// Words splits s into lower-case words. Punctuation and spaces only separate.
+func Words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && r != '_'
+	})
+}
+
+// hasPhrase reports whether phrase appears in text as consecutive whole words. A
+// word in text may be the plural of the word in phrase.
+func hasPhrase(text, phrase []string) bool {
+	for i := 0; i+len(phrase) <= len(text); i++ {
+		if slices.EqualFunc(text[i:i+len(phrase)], phrase, isWordOrPlural) {
+			return true
+		}
+	}
+	return false
+}
+
+func isWordOrPlural(word, base string) bool {
+	if word == base || word == base+"s" {
+		return true
+	}
+	// "pastry" becomes "pastries"; after a vowel the y stays ("days").
+	if n := len(base); n > 1 && base[n-1] == 'y' && !strings.ContainsRune("aeiou", rune(base[n-2])) {
+		return word == base[:n-1]+"ies"
+	}
+	for _, end := range []string{"s", "x", "z", "ch", "sh"} {
+		if strings.HasSuffix(base, end) {
+			return word == base+"es"
+		}
+	}
+	return false
 }
 
 // PriceOf returns the service and true only when a matching service has a listed

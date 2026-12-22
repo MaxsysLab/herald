@@ -13,10 +13,11 @@ package officer
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/MaxsysLab/herald/internal/core"
 	"github.com/MaxsysLab/herald/internal/guard"
@@ -27,6 +28,10 @@ import (
 // DefaultOfficerName is the persona the officer uses when the profile doesn't set one.
 // Unisex by design so the same default fits any business.
 const DefaultOfficerName = "Herald"
+
+// maxDraftTokens is a ceiling on the drafted reply, not a target. Models that reason
+// before they answer spend part of it first, so a tight ceiling can leave no answer.
+const maxDraftTokens = 2048
 
 // Officer answers customer queries for one business.
 type Officer struct {
@@ -74,6 +79,11 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 		return core.Reply{Verdict: core.VerdictRefuse, Text: "I can only help with questions about " + o.Profile.Name + "."}, nil
 	}
 
+	// A greeting is answered as one, not searched for in the knowledge base.
+	if o.isGreeting(q.Text) {
+		return core.Reply{Verdict: core.VerdictAnswer, Text: o.Greeting()}, nil
+	}
+
 	// 2. Structured facts — deterministic, exact, never invented.
 	if reply, ok := o.structuredAnswer(q.Text); ok {
 		return reply, nil
@@ -110,16 +120,47 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 	draft, err := o.LLM.Complete(ctx, llm.Request{
 		System:    o.systemPrompt(used),
 		Messages:  []llm.Message{{Role: llm.RoleUser, Content: q.Text}},
-		MaxTokens: 400,
+		MaxTokens: maxDraftTokens,
 	})
+	text := strings.TrimSpace(draft.Text)
+	if err == nil && text == "" {
+		err = errors.New("the model returned no text")
+	}
 	if err != nil {
-		return core.Reply{}, fmt.Errorf("officer: draft: %w", err)
+		// A passage that only matched the question is not an answer to it, so a
+		// person takes over.
+		log.Printf("herald: drafting with %s failed, handing off: %v", o.LLM.Name(), err)
+		return o.escalate("drafting_failed", q.Text), nil
 	}
 	return core.Reply{
 		Verdict:   core.VerdictAnswer,
-		Text:      strings.TrimSpace(draft.Text),
+		Text:      text,
 		Citations: citations(used),
 	}, nil
+}
+
+// greetings holds the words a greeting is made of: true marks the ones that make it
+// a greeting, false the ones that may go with them.
+var greetings = map[string]bool{
+	"hi": true, "hii": true, "hello": true, "hey": true, "hiya": true, "howdy": true,
+	"greetings": true, "morning": true, "afternoon": true, "evening": true,
+	"good": false, "there": false, "all": false, "everyone": false, "team": false,
+	"how": false, "are": false, "you": false,
+}
+
+// isGreeting reports whether the whole message is a greeting, so that a greeting
+// followed by a question still gets the question answered.
+func (o *Officer) isGreeting(message string) bool {
+	name := knowledge.Words(o.Name())
+	greeted := false
+	for _, word := range knowledge.Words(message) {
+		opens, known := greetings[word]
+		if !known && !slices.Contains(name, word) {
+			return false
+		}
+		greeted = greeted || opens
+	}
+	return greeted
 }
 
 // structuredAnswer handles exact-fact intents (price, hours, policy) from the profile.
@@ -218,9 +259,9 @@ func citations(scored []knowledge.Scored) []core.Citation {
 // containsAny matches whole words or consecutive word phrases, ignoring case and
 // treating punctuation and whitespace as separators rather than parts of a phrase.
 func containsAny(s string, subs ...string) bool {
-	words := intentWords(s)
+	words := knowledge.Words(s)
 	for _, sub := range subs {
-		phrase := intentWords(sub)
+		phrase := knowledge.Words(sub)
 		if len(phrase) == 0 {
 			continue
 		}
@@ -231,10 +272,4 @@ func containsAny(s string, subs ...string) bool {
 		}
 	}
 	return false
-}
-
-func intentWords(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && r != '_'
-	})
 }

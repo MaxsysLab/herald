@@ -24,7 +24,7 @@ type providerDefault struct {
 // Groq is the deliberate default: fast, cheap, and provider-neutral. Model ids and
 // endpoints below are defaults only — override any of them via ProviderConfig.
 var providerDefaults = map[string]providerDefault{
-	"groq":   {"https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY"},
+	"groq":   {"https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "GROQ_API_KEY"},
 	"openai": {"https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"},
 	"grok":   {"https://api.x.ai/v1", "grok-2-latest", "XAI_API_KEY"},
 	"ollama": {"http://localhost:11434/v1", "llama3.1", ""},

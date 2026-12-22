@@ -13,12 +13,12 @@ It is **not** a generic chatbot and not a free GitHub mashup. The whole value is
 it can be *trusted to speak for a business*: it knows the business's real facts, stays
 in scope, and hands off to a human rather than guess.
 
-## Origin & competitive framing
+## Competitive framing
 
-The inquiry came from a business whose staffer demoed a free voice chatbot glued from
-open-source AI projects (WhatsApp + an open agent). Those demos talk, but have no
-business awareness, no guardrails, and no accountability. Herald's differentiator is
-exactly what they lack: **business awareness + guardrails**, in a real owned product.
+A free voice chatbot can be glued together from open-source AI projects (WhatsApp +
+an open agent). Such demos talk, but have no business awareness, no guardrails, and
+no accountability. Herald's differentiator is exactly what they lack: **business
+awareness + guardrails**, in a real owned product.
 
 ## Principles
 
@@ -30,7 +30,7 @@ exactly what they lack: **business awareness + guardrails**, in a real owned pro
    stays small — no GPU. A Go single binary, self-hostable locally or in the cloud.
 4. **Provider-agnostic, unbiased default.** The LLM backend is user-selectable; **Groq
    is the pre-selected default** as a deliberate no-favorite stance. Users can switch
-   to Claude, OpenAI, Grok, Ollama, or their own endpoint.
+   to OpenAI, Grok, Ollama, or their own endpoint. Claude is not wired yet.
 5. **Cost-tiering is first-class.** The product must scale down to a tiny business
    without a stack of API bills. Every paid dependency is optional with a cheaper/free
    fallback.
@@ -39,10 +39,10 @@ exactly what they lack: **business awareness + guardrails**, in a real owned pro
 
 ## Why Go
 
-Herald is a customer-deployed, install-per-client, must-stay-lite web service — unlike
-the internal Python AI tooling elsewhere in the portfolio. Go wins here on the axes
-that matter for that shape: a **single static binary** (scp one file, no runtime/venv
-drift on client boxes), **low footprint** (~10–25 MB RAM idle), and **goroutine
+Herald is a customer-deployed, install-per-client, must-stay-lite web service. Go
+wins here on the axes that matter for that shape: a **single static binary** (scp one
+file, no runtime/venv drift on client boxes), **low footprint** (~10–25 MB RAM idle),
+and **goroutine
 concurrency** for many simultaneous chat/webhook/stream connections. The usual
 "Python has the AI ecosystem" objection collapses because the intelligence is remote
 (an API call), the vector store is embeddable, and we avoid heavy frameworks by
@@ -112,7 +112,7 @@ Every paid dependency is optional. The economy path can run the whole product on
 
 | Concern | Free | Economy | Premium |
 |---|---|---|---|
-| LLM | Ollama (local) | **Groq** (default) | Claude / OpenAI / Grok |
+| LLM | Ollama (local) | **Groq** (default) | OpenAI / Grok |
 | Embeddings | local CPU model | local CPU model | Voyage |
 | Voice STT+TTS | browser Web Speech API | **Groq** Whisper + Orpheus (one key) | ElevenLabs voice persona |
 | Vector store | in-memory / sqlite-vec | sqlite-vec | sqlite-vec |
@@ -147,8 +147,7 @@ premium branded-voice upgrade.
   deterministic flows/lookups decide — the core anti-hallucination pattern.
 - Grounding over a content library (Intercom Fin) with cite-or-handoff.
 - Supervisor guardrails (Sierra): input + output checks around the core.
-- Thin own-abstractions over heavy frameworks (Botpress interfaces) — matches our
-  no-heavy-framework / no-MCP stance.
+- Thin own-abstractions over heavy frameworks (Botpress interfaces).
 - Embedded vector store (sqlite-vec) — no separate DB service, GPU-free.
 
 ## Open decisions

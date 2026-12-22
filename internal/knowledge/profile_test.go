@@ -63,3 +63,44 @@ func TestEscalationContactPrefersEscalationKind(t *testing.T) {
 		t.Fatalf("escalation contact = %q, want manager@bloom.example", got)
 	}
 }
+
+func TestFindServiceMatchesWholeWords(t *testing.T) {
+	p := sample()
+	p.Services = append(p.Services, Service{Name: "Sandwich", Aliases: []string{"Toasted roll"}})
+	for query, want := range map[string]string{
+		"What does the cape cost?":                    "",
+		"How much is it for a capacity of 50 people?": "",
+		"How much are capes?":                         "",
+		"How much for two cappuccinos?":               "Cappuccino",
+		"A cap, please: how much?":                    "Cappuccino",
+		"Price of your sandwiches?":                   "Sandwich",
+		"price of a toasted roll":                     "Sandwich",
+		"price of a roll that is toasted":             "",
+	} {
+		got := ""
+		if s := p.FindService(query); s != nil {
+			got = s.Name
+		}
+		if got != want {
+			t.Errorf("FindService(%q) = %q, want %q", query, got, want)
+		}
+	}
+}
+
+func TestFindServiceTakesTheLongestName(t *testing.T) {
+	p := &BusinessProfile{Services: []Service{
+		{Name: "Coffee"},
+		{Name: "Iced Coffee"},
+		{Name: "Pastry"},
+	}}
+	for query, want := range map[string]string{
+		"How much is an iced coffee?":  "Iced Coffee",
+		"two iced coffees, what cost?": "Iced Coffee",
+		"How much is a coffee?":        "Coffee",
+		"How much are your pastries?":  "Pastry",
+	} {
+		if got := p.FindService(query); got == nil || got.Name != want {
+			t.Errorf("FindService(%q) = %v, want %s", query, got, want)
+		}
+	}
+}

@@ -23,7 +23,7 @@ becomes `0.1.0` at the first release.
   OpenAI-compatible endpoint.
 - Embedders: an offline stand-in for tests and demos, and hosted OpenAI or Voyage.
 - An offline demo (`herald demo`) that needs no API keys.
-- Design documents: the v1 design, and a note of channel-layer patterns to consider.
+- Design document: the v1 design.
 
 ### Project
 
@@ -37,6 +37,34 @@ becomes `0.1.0` at the first release.
 - Added checks that run on every pull request: build and test, sign-off (DCO),
   licence metadata (REUSE), dependency review, secret scan, pinned actions, and the
   OpenSSF Scorecard.
+
+### Fixed
+
+- A configuration file that cannot be read is no longer replaced by the sample. Herald
+  stops and names the file and the problem. A byte order mark is accepted.
+- The default Groq model is now `openai/gpt-oss-120b`; Groq has retired the earlier
+  one for free and developer accounts.
+- When the model call fails, or comes back empty or cut off, Herald hands the question
+  to a person and logs why, instead of answering with an error.
+- A greeting is answered with a greeting.
+- Service names and aliases match whole words only: "cap" no longer matches "capacity".
+- When two service names fit a question, the longer one wins, and "pastries" finds
+  "Pastry".
+- With the offline embedder, a passage that shares no word with the question is no
+  longer used because two words happened to hash alike.
+- The console's write routes accept only JSON sent from the console's own page, so
+  another web page cannot change the configuration. The console page itself is served
+  only under `localhost`, an IP address, the name given to `-addr` or a name in
+  `HERALD_CONSOLE_HOSTS`, so a domain pointed at the machine cannot read it.
+- The console says when a change could not be written to the configuration file, and
+  leaves things as they were, instead of reporting it saved.
+- A save that fails part way, on a full disk for example, no longer damages the
+  configuration file.
+- A change that cannot be indexed or saved leaves the running officer and the
+  configuration exactly as they were.
+- The quick start saves your configuration and needs no `make`. It also says that
+  OpenAI and Grok need the provider set as well as the key.
+- Dependabot checks the Go modules and the pinned actions monthly.
 
 ### Known limits
 

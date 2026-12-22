@@ -50,7 +50,8 @@ type chatRequest struct {
 type chatResponse struct {
 	Model   string `json:"model"`
 	Choices []struct {
-		Message chatMessage `json:"message"`
+		Message      chatMessage `json:"message"`
+		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Error *struct {
 		Message string `json:"message"`
@@ -109,6 +110,10 @@ func (c *OpenAICompatClient) Complete(ctx context.Context, req Request) (Respons
 	}
 	if len(parsed.Choices) == 0 {
 		return Response{}, fmt.Errorf("llm: %s returned no choices", c.Provider)
+	}
+	// Half an answer must not reach a customer.
+	if parsed.Choices[0].FinishReason == "length" {
+		return Response{}, fmt.Errorf("llm: %s reached the token limit before it finished", c.Provider)
 	}
 
 	model := parsed.Model

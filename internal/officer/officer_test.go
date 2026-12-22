@@ -1,7 +1,11 @@
 package officer
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log"
+	"os"
 	"strings"
 	"testing"
 
@@ -210,5 +214,61 @@ func TestContainsAnyWholeWords(t *testing.T) {
 				t.Fatalf("containsAny(%q, %q) = %v, want %v", tc.query, tc.phrase, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestFailedOrEmptyDraftIsHandedOff(t *testing.T) {
+	for name, tc := range map[string]struct {
+		client *llm.FakeClient
+		logged string
+	}{
+		"error": {&llm.FakeClient{Err: errors.New("model is gone")}, "model is gone"},
+		"empty": {&llm.FakeClient{Reply: "  \n"}, "no text"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			log.SetOutput(&logs)
+			defer log.SetOutput(os.Stderr)
+			o := build(t)
+			o.LLM = tc.client
+			r := answer(t, o, "is there free wifi for guests")
+			if r.Verdict != core.VerdictEscalate || r.Escalation == nil || r.Escalation.Reason != "drafting_failed" {
+				t.Fatalf("want a handoff, got [%s] %q", r.Verdict, r.Text)
+			}
+			if strings.Contains(r.Text, "wifi") || len(r.Citations) != 0 {
+				t.Fatalf("the passage was still given as the answer: %q %v", r.Text, r.Citations)
+			}
+			if !strings.Contains(logs.String(), tc.logged) {
+				t.Fatalf("reason not logged: %q", logs.String())
+			}
+			if tc.client.LastReq.MaxTokens < 1024 {
+				t.Fatalf("token ceiling too low for a reasoning model: %d", tc.client.LastReq.MaxTokens)
+			}
+		})
+	}
+}
+
+func TestGreetingIsAnsweredAsGreeting(t *testing.T) {
+	for _, query := range []string{
+		"Hi", "Hello", "Hello there!", "hey", "Good morning", "Hi Herald, how are you?",
+	} {
+		o := build(t)
+		r := answer(t, o, query)
+		if r.Verdict != core.VerdictAnswer || r.Text != o.Greeting() || len(r.Citations) != 0 {
+			t.Errorf("%q: want the greeting, got [%s] %q", query, r.Verdict, r.Text)
+		}
+	}
+}
+
+func TestQuestionAfterGreetingIsStillAnswered(t *testing.T) {
+	r := answer(t, build(t), "Hello, how much is a cappuccino?")
+	if !strings.Contains(r.Text, "4.50") {
+		t.Fatalf("want the price, got %q", r.Text)
+	}
+	for _, query := range []string{"How are you?", "Are you there?", "Is it good?"} {
+		o := build(t)
+		if r := answer(t, o, query); r.Text == o.Greeting() {
+			t.Errorf("%q was taken for a greeting", query)
+		}
 	}
 }

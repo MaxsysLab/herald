@@ -13,15 +13,15 @@ nothing else to install.
 ```bash
 git clone https://github.com/MaxsysLab/herald
 cd herald
-make check     # gofmt, go vet, go test
+go test ./...
 ```
 
-All tests should pass.
+All tests should pass. If you have `make`, `make check` also formats and vets.
 
 ## 3. Run the offline demo
 
 ```bash
-make demo
+go run ./cmd/herald demo
 ```
 
 The demo sets up a sample café and asks five questions:
@@ -62,7 +62,8 @@ go run ./cmd/herald serve -addr 127.0.0.1:8080 -config my-business.local.json
   listens on port 8080 on every network interface, and the console has no sign-in, so
   use the `127.0.0.1` form unless you have read [DEPLOYMENT.md](DEPLOYMENT.md).
 - `-config` names the configuration file. If it does not exist, Herald creates it from
-  the sample café so you have something to edit. Files ending in `.local.json` are
+  the sample café so you have something to edit. If it exists but cannot be read,
+  Herald stops and says why. Files ending in `.local.json` are
   ignored by git, so your business data stays out of the repository.
 
 ## 5. Open the console
@@ -111,7 +112,7 @@ Every reply carries one of three verdicts:
 
 | Verdict | Meaning |
 |---|---|
-| `answer` | Backed by a profile fact or a knowledge passage; citations are included |
+| `answer` | Backed by a profile fact or a knowledge passage, with citations; or the reply to a greeting |
 | `escalate` | In scope but not supported; the reply offers a person, and `escalation` says why |
 | `refuse` | Empty or unsafe input; declined politely |
 
@@ -127,9 +128,13 @@ Without a key, Herald quotes the best-matching knowledge passage word for word. 
 an LLM key it phrases the answer naturally, still held to the retrieved passages.
 
 ```bash
-export GROQ_API_KEY=...        # or OPENAI_API_KEY, XAI_API_KEY; see CONFIGURATION.md
+export GROQ_API_KEY=...
 go run ./cmd/herald serve -addr 127.0.0.1:8080 -config my-business.local.json
 ```
+
+Groq is the provider set by default. For OpenAI or Grok, export `OPENAI_API_KEY` or
+`XAI_API_KEY` and also set `Provider` in the `llm` section of your configuration to
+`openai` or `grok`; [CONFIGURATION.md](CONFIGURATION.md) lists the providers.
 
 The console's status line changes from "verbatim (no key)" to "drafting". Before you
 do this, read [DATA.md](DATA.md): with a key set, customer questions are sent to that

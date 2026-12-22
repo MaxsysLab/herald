@@ -29,14 +29,29 @@ type FakeEmbedder struct {
 	D int // dimensionality; defaults to 64 when zero
 }
 
-// Dim returns the embedding dimensionality. The default (256) is wide enough to keep
-// hash collisions between unrelated tokens rare for the small vocabularies a single
-// business has, without a real embedding model.
+// Dim returns the embedding dimensionality. The default (4096) makes it rare for two
+// different words to share a bucket; SharesWord covers the times they still do.
 func (f FakeEmbedder) Dim() int {
 	if f.D <= 0 {
-		return 256
+		return 4096
 	}
 	return f.D
+}
+
+// SharesWord reports whether two texts have a word in common, function words aside.
+// Hashing can put different words in one bucket, so this embedder's score alone is
+// not evidence that a passage is related to a question.
+func (FakeEmbedder) SharesWord(a, b string) bool {
+	in := map[string]bool{}
+	for _, tok := range tokenize(a) {
+		in[tok] = !stopwords[tok]
+	}
+	for _, tok := range tokenize(b) {
+		if in[tok] {
+			return true
+		}
+	}
+	return false
 }
 
 // Name identifies this embedder.

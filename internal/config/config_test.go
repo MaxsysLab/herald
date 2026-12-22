@@ -1,7 +1,10 @@
 package config
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MaxsysLab/herald/internal/knowledge"
@@ -17,7 +20,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 				{Name: "Cappuccino", Price: &knowledge.Money{Amount: "4.50", Currency: "USD"}},
 			},
 		},
-		LLM:      llm.ProviderConfig{Provider: "groq", Model: "llama-3.3-70b-versatile"},
+		LLM:      llm.ProviderConfig{Provider: "groq", Model: "openai/gpt-oss-120b"},
 		MinScore: 0.4,
 	}
 
@@ -42,7 +45,29 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 }
 
 func TestLoadMissingFile(t *testing.T) {
-	if _, err := Load(filepath.Join(t.TempDir(), "nope.json")); err == nil {
-		t.Fatal("expected error loading missing file")
+	if _, err := Load(filepath.Join(t.TempDir(), "nope.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("want a not-exist error, got %v", err)
+	}
+}
+
+func TestLoadAcceptsAByteOrderMark(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bom.json")
+	if err := os.WriteFile(path, []byte("\xef\xbb\xbf{\"name\":\"sunrise\"}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil || got.Name != "sunrise" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestLoadNamesTheLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "typo.json")
+	if err := os.WriteFile(path, []byte("{\n  \"name\": \"a\"\n  \"min_score\": 1\n}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Fatalf("want line 3 in the error, got %v", err)
 	}
 }

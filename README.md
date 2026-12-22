@@ -11,9 +11,9 @@ chatbot.
 
 > **Open source, Apache-2.0.** Herald is published by Maxsys International
 > Incorporated, a nonprofit, through [MaxsysLab](https://github.com/MaxsysLab). It is
-> built and contributed by CSEAM Technology Corporation together with students,
-> interns, and volunteers. MaxsysLab's mission is commercial-grade applications that
-> communities and nonprofits can run in production. Contributions are welcome; see
+> built and contributed by CSEAM Technology Corporation. MaxsysLab's mission is
+> commercial-grade applications that communities and nonprofits can run in
+> production. Contributions from students, interns, and volunteers are welcome; see
 > [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status
@@ -30,13 +30,17 @@ or behind a protected proxy. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) shows how,
 
 ## Quick start
 
-You need Go 1.26 or newer. Nothing else.
+You need Go 1.26 or newer, and git to fetch the code. Nothing else.
 
 ```bash
-git clone https://github.com/MaxsysLab/herald && cd herald
-make demo                                        # the answer pipeline, offline, no API keys
-go run ./cmd/herald serve -addr 127.0.0.1:8080   # the server and console, on this machine only
+git clone https://github.com/MaxsysLab/herald
+cd herald
+go run ./cmd/herald demo    # the answer pipeline, offline, no API keys
+go run ./cmd/herald serve -addr 127.0.0.1:8080 -config my-business.local.json
 ```
+
+The last command starts the server and console on this machine only, and keeps your
+changes in `my-business.local.json` (git ignores it).
 
 Then open:
 

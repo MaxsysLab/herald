@@ -5,6 +5,8 @@ providers to use, and how strict to be. Herald writes it with permissions `0600`
 
 You can edit it in the console (`/admin`, "Configuration") or in a text editor. Saving
 from the console takes effect at once. After editing the file by hand, restart Herald.
+If the file has a mistake in it, Herald says where and does not start; your file is
+left as it is.
 
 ## The file
 
@@ -72,7 +74,7 @@ of a policy. The console's "Add knowledge" box appends to this list.
 
 | `Provider` | Default endpoint | Default model | Key from |
 |---|---|---|---|
-| `groq` (default) | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | `GROQ_API_KEY` |
+| `groq` (default) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `grok` | `https://api.x.ai/v1` | `grok-2-latest` | `XAI_API_KEY` |
 | `ollama` | `http://localhost:11434/v1` | `llama3.1` | none |
@@ -82,7 +84,9 @@ Set `BaseURL` or `Model` to override a default. Any endpoint that speaks the Ope
 chat-completions format works as `custom`. Claude is not wired yet.
 
 When a keyed provider has no key, Herald does not fail: it answers by quoting the
-best-matching passage word for word.
+best-matching passage word for word. When a model is set up and its call fails, or
+comes back empty or cut off, the question goes to a person, with the reason
+`drafting_failed`, and the log says why.
 
 **Keys belong in the environment, not in this file.** The `APIKey` field exists, but
 leave it empty and set the provider's environment variable instead, so that a copy of
@@ -110,24 +114,49 @@ Raise it and the officer hands off more. Lower it and the officer answers more, 
 more risk of an answer that does not fit the question. Tune it by asking real customer
 questions in the console and watching the score beside each citation.
 
+## The console's host names
+
+The console at `/admin` has no sign-in, so it answers only under names that another
+website cannot borrow: `localhost`, an IP address and the name given to `-addr`. To
+open it under any other name, list that name in the `HERALD_CONSOLE_HOSTS`
+environment variable (comma-separated; a port is ignored):
+
+```bash
+export HERALD_CONSOLE_HOSTS=console.example.com
+```
+
+Behind a proxy, pass the browser's `Host` header through, port included, or saving
+is refused. In nginx:
+
+```nginx
+proxy_set_header Host $http_host;
+```
+
+Caddy does this by default. A listed name is not a password, so put a sign-in on the
+proxy.
+
 ## How a question is answered
 
 In this order:
 
 1. **Screen.** An empty message, or one that looks like an attempt to override the
    officer's instructions, is declined.
-2. **Price.** If the question contains a price word (price, cost, how much, charge,
+2. **Greeting.** A message that is only a greeting ("Hi", "Good morning") is answered
+   with the officer's greeting.
+3. **Price.** If the question contains a price word (price, cost, how much, charge,
    fee, rate), Herald looks for a service name or alias in it. A listed price is given
    exactly. Anything else goes to a person, with the reason `price_not_listed`.
-3. **Hours.** If the question contains hour, open, close or "when are you", the hours
+4. **Hours.** If the question contains hour, open, close or "when are you", the hours
    are given exactly as configured.
-4. **Policy.** If the question contains a policy's topic word, that policy's text is
+5. **Policy.** If the question contains a policy's topic word, that policy's text is
    given word for word.
-5. **Knowledge.** Otherwise Herald retrieves the four best-matching passages. If the
+6. **Knowledge.** Otherwise Herald retrieves the four best-matching passages. If the
    best one clears `min_score`, the answer is drafted from the passages that clear it
    (or the best passage is quoted, when no LLM is set). If none clears it, the question
-   goes to a person, with the reason `ungrounded`.
+   goes to a person, with the reason `ungrounded`. With the offline stand-in, a passage
+   must also share a word with the question.
 
-Steps 2 to 4 match plain words inside the question today. That is simple and
-predictable, and it also means a word such as "celebrate" contains "rate". Smarter
-matching is an open area for contributors.
+Price and hours words, service names and aliases are matched as whole words. Service
+names also match their regular plurals ("coffees", "boxes", "pastries"), and when two
+names fit, the longer one wins, so "iced coffee" is not priced as "coffee". A policy topic is matched anywhere inside the question, so "refund" also
+finds "refunds". Smarter matching is an open area for contributors.

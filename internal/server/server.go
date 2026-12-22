@@ -7,9 +7,16 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	htmltemplate "html/template"
+	"io/fs"
+	"mime"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	texttemplate "text/template"
 
@@ -23,30 +30,39 @@ import (
 
 // Server holds the live configuration and the officer built from it.
 type Server struct {
-	mu       sync.RWMutex
-	cfgPath  string // where config is persisted; empty = in-memory only
-	cfg      *config.ProjectConfig
-	off      *officer.Officer
-	embedNm  string
-	llmReady bool
+	mu      sync.RWMutex
+	cfgPath string // where config is persisted; empty = in-memory only
+	// listenHost is the name given to Run, which the console answers to.
+	listenHost string
+	cfg        *config.ProjectConfig
+	off        *officer.Officer
+	embedNm    string
+	llmReady   bool
 
 	dash   *htmltemplate.Template
 	widget *texttemplate.Template
 }
 
-// New builds a Server from a config file. A missing/empty path uses a built-in sample
-// config so the server is immediately runnable and demoable.
+// New builds a Server from a config file. With no path it uses the built-in sample in
+// memory; with a path that does not exist yet it writes the sample there. A file that
+// exists but cannot be read is an error, so it is never overwritten.
 func New(cfgPath string) (*Server, error) {
 	var cfg *config.ProjectConfig
 	if cfgPath != "" {
-		if c, err := config.Load(cfgPath); err == nil {
+		c, err := config.Load(cfgPath)
+		switch {
+		case err == nil:
 			cfg = c
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil, err
 		}
 	}
 	if cfg == nil {
 		cfg = DefaultConfig()
 		if cfgPath != "" {
-			_ = cfg.Save(cfgPath)
+			if err := cfg.Save(cfgPath); err != nil {
+				return nil, err
+			}
 		}
 	}
 	s := &Server{
@@ -130,6 +146,8 @@ func (s *Server) Handler() http.Handler {
 
 // Run starts the HTTP server.
 func (s *Server) Run(addr string) error {
+	// The console link printed for this address has to open.
+	s.listenHost = hostName(addr)
 	srv := &http.Server{Addr: addr, Handler: s.Handler()}
 	return srv.ListenAndServe()
 }
@@ -201,6 +219,12 @@ func (s *Server) handleGreeting(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
+	// The page carries the whole configuration, so a domain pointed at this machine
+	// must not be able to read it either.
+	if !s.consoleHost(r.Host) {
+		http.Error(w, "the console is not served under this host name; list it in HERALD_CONSOLE_HOSTS", http.StatusForbidden)
+		return
+	}
 	s.mu.RLock()
 	cfg := s.cfg
 	pretty, _ := json.MarshalIndent(cfg, "", "  ")
@@ -224,8 +248,7 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !s.allowWrite(w, r) {
 		return
 	}
 	var cfg config.ProjectConfig
@@ -235,21 +258,21 @@ func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	prev := s.cfg
+	restore := s.snapshot()
 	s.cfg = &cfg
 	if err := s.rebuild(); err != nil {
-		s.cfg = prev
-		_ = s.rebuild()
+		restore()
 		http.Error(w, "rebuild failed: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.persist()
+	if !s.saveOrUndo(w, restore) {
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleKnowledgePost(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !s.allowWrite(w, r) {
 		return
 	}
 	var p knowledge.Passage
@@ -262,12 +285,16 @@ func (s *Server) handleKnowledgePost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	restore := s.snapshot()
 	s.cfg.Knowledge = append(s.cfg.Knowledge, p)
 	if err := s.rebuild(); err != nil {
+		restore()
 		http.Error(w, "index failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.persist()
+	if !s.saveOrUndo(w, restore) {
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -277,11 +304,88 @@ func (s *Server) handleWidgetJS(w http.ResponseWriter, r *http.Request) {
 	_ = s.widget.Execute(w, map[string]any{"Base": jsString(baseURL(r))})
 }
 
-// persist writes the current config to disk if a path is configured. Callers hold s.mu.
-func (s *Server) persist() {
-	if s.cfgPath != "" {
-		_ = s.cfg.Save(s.cfgPath)
+// allowWrite refuses a change that did not come from the console's own page. The
+// console has no sign-in, so without this any web page open in the same browser
+// could post to it. When it refuses, it has already answered the request.
+func (s *Server) allowWrite(w http.ResponseWriter, r *http.Request) bool {
+	refuse := func(status int, why string) bool {
+		http.Error(w, why, status)
+		return false
 	}
+	if r.Method != http.MethodPost {
+		return refuse(http.StatusMethodNotAllowed, "POST only")
+	}
+	if !s.consoleHost(r.Host) {
+		return refuse(http.StatusForbidden, "changes are not accepted under this host name; list it in HERALD_CONSOLE_HOSTS")
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return refuse(http.StatusForbidden, "changes are accepted only from the console's own page")
+		}
+	}
+	// Another site's page cannot send this content type without this server agreeing.
+	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
+		return refuse(http.StatusUnsupportedMediaType, "send the change as application/json")
+	}
+	return true
+}
+
+// consoleHost reports whether the console answers to this Host header. Anyone can
+// point a domain name at this machine, so only localhost, plain IP addresses, the
+// name Herald was told to listen on and the names the owner lists in
+// HERALD_CONSOLE_HOSTS qualify.
+func (s *Server) consoleHost(hostport string) bool {
+	host := hostName(hostport)
+	if host == "" {
+		return false
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || net.ParseIP(host) != nil || host == s.listenHost {
+		return true
+	}
+	for _, name := range strings.Split(os.Getenv("HERALD_CONSOLE_HOSTS"), ",") {
+		if hostName(name) == host {
+			return true
+		}
+	}
+	return false
+}
+
+// hostName is the name in a host or host:port: in lower case, without the port, the
+// brackets of an IPv6 address or the dot that may end a name.
+func hostName(hostport string) string {
+	hostport = strings.TrimSpace(hostport)
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
+// snapshot returns a function that puts the configuration and the officer back as
+// they are now. Nothing is built again, so going back cannot fail. Callers hold s.mu.
+func (s *Server) snapshot() (restore func()) {
+	cfg, passages := s.cfg, s.cfg.Knowledge
+	off, embedNm, llmReady := s.off, s.embedNm, s.llmReady
+	return func() {
+		s.cfg, cfg.Knowledge = cfg, passages
+		s.off, s.embedNm, s.llmReady = off, embedNm, llmReady
+	}
+}
+
+// saveOrUndo writes the current config to its file, if it has one. When the write
+// fails it undoes the change, so that Herald keeps saying what a restart would load,
+// answers the request and returns false. Callers hold s.mu.
+func (s *Server) saveOrUndo(w http.ResponseWriter, undo func()) bool {
+	if s.cfgPath == "" {
+		return true
+	}
+	err := s.cfg.Save(s.cfgPath)
+	if err == nil {
+		return true
+	}
+	undo()
+	http.Error(w, "not saved, nothing changed: "+err.Error(), http.StatusInternalServerError)
+	return false
 }
 
 func toDTO(r core.Reply) chatReplyDTO {

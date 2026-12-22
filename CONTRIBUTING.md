@@ -28,6 +28,7 @@ the exact question and reply, and help answering other people's issues all count
 
 - Go 1.26+ (`go version`)
 - That is all. Herald has **zero external dependencies** (standard library only).
+- `make` is handy but optional: the Makefile targets are short `go` commands.
 
 ## Build, test, run
 

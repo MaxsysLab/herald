@@ -187,3 +187,49 @@ func TestChatStillAnswersWhenTheModelIsUnreachable(t *testing.T) {
 		t.Fatalf("want the passage quoted, got %+v", r)
 	}
 }
+
+func TestWriteRoutesAcceptOnlyTheConsolesOwnPage(t *testing.T) {
+	t.Setenv("HERALD_CONSOLE_HOSTS", "console.example")
+	s, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	bodies := map[string]string{
+		"/admin/config":    `{"profile":{"Name":"Changed"}}`,
+		"/admin/knowledge": `{"source":"kb:x","text":"changed"}`,
+	}
+	for name, tc := range map[string]struct {
+		host, origin, kind string
+		want               int
+	}{
+		"console page":        {"localhost:8080", "http://localhost:8080", "application/json", 204},
+		"with a charset":      {"127.0.0.1:8080", "", "application/json; charset=utf-8", 204},
+		"ipv6 loopback":       {"[::1]:8080", "http://[::1]:8080", "application/json", 204},
+		"listed name":         {"console.example", "https://console.example", "application/json", 204},
+		"form post":           {"localhost:8080", "", "text/plain", 415},
+		"no content type":     {"localhost:8080", "", "", 415},
+		"another site":        {"localhost:8080", "https://elsewhere.example", "application/json", 403},
+		"another local port":  {"localhost:8080", "http://localhost:3000", "application/json", 403},
+		"sandboxed page":      {"localhost:8080", "null", "application/json", 403},
+		"rebound domain name": {"rebound.example:8080", "http://rebound.example:8080", "application/json", 403},
+	} {
+		for route, body := range bodies {
+			t.Run(name+route, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
+				req.Host = tc.host
+				if tc.origin != "" {
+					req.Header.Set("Origin", tc.origin)
+				}
+				if tc.kind != "" {
+					req.Header.Set("Content-Type", tc.kind)
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, req)
+				if w.Code != tc.want {
+					t.Fatalf("status %d, want %d: %s", w.Code, tc.want, w.Body)
+				}
+			})
+		}
+	}
+}

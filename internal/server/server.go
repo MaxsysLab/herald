@@ -10,8 +10,13 @@ import (
 	"errors"
 	htmltemplate "html/template"
 	"io/fs"
+	"mime"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	texttemplate "text/template"
 
@@ -233,8 +238,7 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !allowWrite(w, r) {
 		return
 	}
 	var cfg config.ProjectConfig
@@ -257,8 +261,7 @@ func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleKnowledgePost(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !allowWrite(w, r) {
 		return
 	}
 	var p knowledge.Passage
@@ -284,6 +287,52 @@ func (s *Server) handleWidgetJS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	// {{.Base}} is emitted as a quoted JS string literal (var BASE={{.Base}};).
 	_ = s.widget.Execute(w, map[string]any{"Base": jsString(baseURL(r))})
+}
+
+// allowWrite refuses a change that did not come from the console's own page. The
+// console has no sign-in, so without this any web page open in the same browser
+// could post to it. When it refuses, it has already answered the request.
+func allowWrite(w http.ResponseWriter, r *http.Request) bool {
+	refuse := func(status int, why string) bool {
+		http.Error(w, why, status)
+		return false
+	}
+	if r.Method != http.MethodPost {
+		return refuse(http.StatusMethodNotAllowed, "POST only")
+	}
+	if !consoleHost(r.Host) {
+		return refuse(http.StatusForbidden, "changes are not accepted under this host name; list it in HERALD_CONSOLE_HOSTS")
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return refuse(http.StatusForbidden, "changes are accepted only from the console's own page")
+		}
+	}
+	// Another site's page cannot send this content type without this server agreeing.
+	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
+		return refuse(http.StatusUnsupportedMediaType, "send the change as application/json")
+	}
+	return true
+}
+
+// consoleHost reports whether changes are accepted under this Host header. Anyone
+// can point a domain name at this machine, so only localhost, plain IP addresses and
+// the names the owner lists in HERALD_CONSOLE_HOSTS qualify.
+func consoleHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	host = strings.ToLower(host)
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || net.ParseIP(host) != nil {
+		return true
+	}
+	for _, name := range strings.Split(os.Getenv("HERALD_CONSOLE_HOSTS"), ",") {
+		if host != "" && strings.EqualFold(strings.TrimSpace(name), host) {
+			return true
+		}
+	}
+	return false
 }
 
 // persist writes the current config to disk if a path is configured. Callers hold s.mu.

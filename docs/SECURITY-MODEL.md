@@ -27,7 +27,7 @@ default when in doubt.
 
 | Limit | What it means | What to do |
 |---|---|---|
-| **The console has no sign-in** | Anyone who can reach `/admin`, `/admin/config` or `/admin/knowledge` can change the profile and the knowledge, and so what customers are told | Bind Herald to `127.0.0.1`, expose only the public routes through a proxy, and reach the console over an SSH tunnel. See [DEPLOYMENT.md](DEPLOYMENT.md) |
+| **The console has no sign-in** | Anyone who can reach `/admin`, `/admin/config` or `/admin/knowledge` can change the profile and the knowledge, and so what customers are told. The two write routes refuse posts made by other web pages, which does not stop a person or a script that can reach them | Bind Herald to `127.0.0.1`, expose only the public routes through a proxy, and reach the console over an SSH tunnel. See [DEPLOYMENT.md](DEPLOYMENT.md) |
 | **By default the server listens on every interface** | `herald serve` without `-addr` listens on port 8080 on all network interfaces, console included | Always pass `-addr 127.0.0.1:8080` |
 | **The chat API accepts any origin** | Any website can call `/api/chat` on your Herald | Acceptable for a public chat; add rate limiting at the proxy |
 | **No rate limit** | A script can send many questions; with an LLM key set, each grounded one costs a model call | Limit requests at the proxy |

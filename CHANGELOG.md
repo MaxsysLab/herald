@@ -50,6 +50,9 @@ becomes `0.1.0` at the first release.
 - Service names and aliases match whole words only: "cap" no longer matches "capacity".
 - With the offline embedder, a passage that shares no word with the question is no
   longer used because two words happened to hash alike.
+- The console's write routes accept only JSON sent from the console's own page, so
+  another web page cannot change the configuration. A console opened under a domain
+  name needs that name in `HERALD_CONSOLE_HOSTS`.
 
 ### Known limits
 

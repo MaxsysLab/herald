@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/MaxsysLab/herald/internal/embed"
 	"github.com/MaxsysLab/herald/internal/knowledge"
@@ -48,15 +49,52 @@ func Load(path string) (*ProjectConfig, error) {
 	return &c, nil
 }
 
-// Save writes the config to a JSON file (0600 — it may name a provider, though never
-// a secret: API keys come from the environment, not this file).
+// Save writes the config to a JSON file (0600 for a new one — it may name a provider,
+// though never a secret: API keys come from the environment, not this file). A save
+// that fails leaves the file as it was.
 func (c *ProjectConfig) Save(path string) error {
 	raw, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return fmt.Errorf("config: marshal: %w", err)
 	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	if err := replaceFile(path, raw); err != nil {
 		return fmt.Errorf("config: write %s: %w", path, err)
 	}
 	return nil
+}
+
+// replaceFile writes raw to a temporary file beside path, then renames it into place,
+// so that path never holds half a file. It needs to be able to write in the folder.
+func replaceFile(path string, raw []byte) (err error) {
+	// A linked file stays linked: the file it points to is the one replaced.
+	if target, linkErr := filepath.EvalSymlinks(path); linkErr == nil {
+		path = target
+	}
+	mode := os.FileMode(0o600)
+	if info, statErr := os.Stat(path); statErr == nil {
+		mode = info.Mode().Perm()
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+	if _, err = tmp.Write(raw); err != nil {
+		return err
+	}
+	if err = os.Chmod(tmp.Name(), mode); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

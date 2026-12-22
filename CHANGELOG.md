@@ -56,6 +56,8 @@ becomes `0.1.0` at the first release.
   domain pointed at the machine cannot read it.
 - The console says when a change could not be written to the configuration file, and
   leaves things as they were, instead of reporting it saved.
+- A save that fails part way, on a full disk for example, no longer damages the
+  configuration file.
 - The quick start saves your configuration and needs no `make`. It also says that
   OpenAI and Grok need the provider set as well as the key.
 - Dependabot checks the Go modules and the pinned actions monthly.

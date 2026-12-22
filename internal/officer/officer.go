@@ -18,7 +18,6 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/MaxsysLab/herald/internal/core"
 	"github.com/MaxsysLab/herald/internal/guard"
@@ -80,6 +79,11 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 		return core.Reply{Verdict: core.VerdictRefuse, Text: "I can only help with questions about " + o.Profile.Name + "."}, nil
 	}
 
+	// A greeting is answered as one, not searched for in the knowledge base.
+	if o.isGreeting(q.Text) {
+		return core.Reply{Verdict: core.VerdictAnswer, Text: o.Greeting()}, nil
+	}
+
 	// 2. Structured facts — deterministic, exact, never invented.
 	if reply, ok := o.structuredAnswer(q.Text); ok {
 		return reply, nil
@@ -132,6 +136,30 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 		Text:      text,
 		Citations: citations(used),
 	}, nil
+}
+
+// greetings holds the words a greeting is made of: true marks the ones that make it
+// a greeting, false the ones that may go with them.
+var greetings = map[string]bool{
+	"hi": true, "hii": true, "hello": true, "hey": true, "hiya": true, "howdy": true,
+	"greetings": true, "morning": true, "afternoon": true, "evening": true,
+	"good": false, "there": false, "all": false, "everyone": false, "team": false,
+	"how": false, "are": false, "you": false,
+}
+
+// isGreeting reports whether the whole message is a greeting, so that a greeting
+// followed by a question still gets the question answered.
+func (o *Officer) isGreeting(message string) bool {
+	name := knowledge.Words(o.Name())
+	greeted := false
+	for _, word := range knowledge.Words(message) {
+		opens, known := greetings[word]
+		if !known && !slices.Contains(name, word) {
+			return false
+		}
+		greeted = greeted || opens
+	}
+	return greeted
 }
 
 // structuredAnswer handles exact-fact intents (price, hours, policy) from the profile.
@@ -230,9 +258,9 @@ func citations(scored []knowledge.Scored) []core.Citation {
 // containsAny matches whole words or consecutive word phrases, ignoring case and
 // treating punctuation and whitespace as separators rather than parts of a phrase.
 func containsAny(s string, subs ...string) bool {
-	words := intentWords(s)
+	words := knowledge.Words(s)
 	for _, sub := range subs {
-		phrase := intentWords(sub)
+		phrase := knowledge.Words(sub)
 		if len(phrase) == 0 {
 			continue
 		}
@@ -243,10 +271,4 @@ func containsAny(s string, subs ...string) bool {
 		}
 	}
 	return false
-}
-
-func intentWords(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && r != '_'
-	})
 }

@@ -63,3 +63,26 @@ func TestEscalationContactPrefersEscalationKind(t *testing.T) {
 		t.Fatalf("escalation contact = %q, want manager@bloom.example", got)
 	}
 }
+
+func TestFindServiceMatchesWholeWords(t *testing.T) {
+	p := sample()
+	p.Services = append(p.Services, Service{Name: "Sandwich", Aliases: []string{"Toasted roll"}})
+	for query, want := range map[string]string{
+		"What does the cape cost?":                    "",
+		"How much is it for a capacity of 50 people?": "",
+		"How much are capes?":                         "",
+		"How much for two cappuccinos?":               "Cappuccino",
+		"A cap, please: how much?":                    "Cappuccino",
+		"Price of your sandwiches?":                   "Sandwich",
+		"price of a toasted roll":                     "Sandwich",
+		"price of a roll that is toasted":             "",
+	} {
+		got := ""
+		if s := p.FindService(query); s != nil {
+			got = s.Name
+		}
+		if got != want {
+			t.Errorf("FindService(%q) = %q, want %q", query, got, want)
+		}
+	}
+}

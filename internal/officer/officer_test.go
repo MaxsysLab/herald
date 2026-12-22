@@ -244,3 +244,28 @@ func TestFailedOrEmptyDraftQuotesThePassage(t *testing.T) {
 		})
 	}
 }
+
+func TestGreetingIsAnsweredAsGreeting(t *testing.T) {
+	for _, query := range []string{
+		"Hi", "Hello", "Hello there!", "hey", "Good morning", "Hi Herald, how are you?",
+	} {
+		o := build(t)
+		r := answer(t, o, query)
+		if r.Verdict != core.VerdictAnswer || r.Text != o.Greeting() || len(r.Citations) != 0 {
+			t.Errorf("%q: want the greeting, got [%s] %q", query, r.Verdict, r.Text)
+		}
+	}
+}
+
+func TestQuestionAfterGreetingIsStillAnswered(t *testing.T) {
+	r := answer(t, build(t), "Hello, how much is a cappuccino?")
+	if !strings.Contains(r.Text, "4.50") {
+		t.Fatalf("want the price, got %q", r.Text)
+	}
+	for _, query := range []string{"How are you?", "Are you there?", "Is it good?"} {
+		o := build(t)
+		if r := answer(t, o, query); r.Text == o.Greeting() {
+			t.Errorf("%q was taken for a greeting", query)
+		}
+	}
+}

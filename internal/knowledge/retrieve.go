@@ -1,7 +1,9 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/MaxsysLab/herald/internal/embed"
 )
@@ -32,6 +34,12 @@ func (r *Retriever) Index(ctx context.Context, chunks []Passage) error {
 	return r.Store.Add(ctx, chunks)
 }
 
+// wordMatcher is implemented by an embedder that knows only words, such as the
+// offline stand-in.
+type wordMatcher interface {
+	SharesWord(a, b string) bool
+}
+
 // Retrieve returns the top-k passages most similar to query.
 func (r *Retriever) Retrieve(ctx context.Context, query string, k int) ([]Scored, error) {
 	vecs, err := r.Embedder.Embed(ctx, []string{query})
@@ -41,5 +49,16 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, k int) ([]Scored
 	if len(vecs) == 0 {
 		return nil, nil
 	}
-	return r.Store.Search(ctx, vecs[0], k)
+	found, err := r.Store.Search(ctx, vecs[0], k)
+	words, ok := r.Embedder.(wordMatcher)
+	if err != nil || !ok {
+		return found, err
+	}
+	for i := range found {
+		if !words.SharesWord(query, found[i].Passage.Text) {
+			found[i].Score = 0
+		}
+	}
+	slices.SortStableFunc(found, func(a, b Scored) int { return cmp.Compare(b.Score, a.Score) })
+	return found, nil
 }

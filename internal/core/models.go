@@ -21,9 +21,10 @@ type Query struct {
 	Locale  string // BCP-47, optional (e.g. "en", "en-US")
 }
 
-// Citation records a source that grounds part of an answer. Every non-escalated
-// reply must carry at least one — an answer with no citation is, by construction,
-// not grounded and must not be sent (this is the anti-hallucination invariant).
+// Citation records a source that grounds part of an answer. Every reply that says
+// something about the business must carry at least one — such an answer with no
+// citation is, by construction, not grounded and must not be sent (this is the
+// anti-hallucination invariant). A greeting states nothing and carries none.
 type Citation struct {
 	Source string  // "profile:pricing", "kb:refund-policy.md", ...
 	Quote  string  // the exact supporting text

@@ -112,7 +112,7 @@ Every reply carries one of three verdicts:
 
 | Verdict | Meaning |
 |---|---|
-| `answer` | Backed by a profile fact or a knowledge passage; citations are included |
+| `answer` | Backed by a profile fact or a knowledge passage, with citations; or the reply to a greeting |
 | `escalate` | In scope but not supported; the reply offers a person, and `escalation` says why |
 | `refuse` | Empty or unsafe input; declined politely |
 

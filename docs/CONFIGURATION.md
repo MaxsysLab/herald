@@ -119,18 +119,21 @@ In this order:
 
 1. **Screen.** An empty message, or one that looks like an attempt to override the
    officer's instructions, is declined.
-2. **Price.** If the question contains a price word (price, cost, how much, charge,
+2. **Greeting.** A message that is only a greeting ("Hi", "Good morning") is answered
+   with the officer's greeting.
+3. **Price.** If the question contains a price word (price, cost, how much, charge,
    fee, rate), Herald looks for a service name or alias in it. A listed price is given
    exactly. Anything else goes to a person, with the reason `price_not_listed`.
-3. **Hours.** If the question contains hour, open, close or "when are you", the hours
+4. **Hours.** If the question contains hour, open, close or "when are you", the hours
    are given exactly as configured.
-4. **Policy.** If the question contains a policy's topic word, that policy's text is
+5. **Policy.** If the question contains a policy's topic word, that policy's text is
    given word for word.
-5. **Knowledge.** Otherwise Herald retrieves the four best-matching passages. If the
+6. **Knowledge.** Otherwise Herald retrieves the four best-matching passages. If the
    best one clears `min_score`, the answer is drafted from the passages that clear it
    (or the best passage is quoted, when no LLM is set). If none clears it, the question
-   goes to a person, with the reason `ungrounded`.
+   goes to a person, with the reason `ungrounded`. With the offline stand-in, a passage
+   must also share a word with the question.
 
-Steps 2 to 4 match plain words inside the question today. That is simple and
-predictable, and it also means a word such as "celebrate" contains "rate". Smarter
-matching is an open area for contributors.
+Price and hours words, service names and aliases are matched as whole words, plurals
+included. A policy topic is matched anywhere inside the question, so "refund" also
+finds "refunds". Smarter matching is an open area for contributors.

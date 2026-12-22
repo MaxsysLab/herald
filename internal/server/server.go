@@ -254,15 +254,14 @@ func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	prev := s.cfg
+	restore := s.snapshot()
 	s.cfg = &cfg
 	if err := s.rebuild(); err != nil {
-		s.cfg = prev
-		_ = s.rebuild()
+		restore()
 		http.Error(w, "rebuild failed: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if !s.saveOrUndo(w, func() { s.cfg = prev }) {
+	if !s.saveOrUndo(w, restore) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -282,13 +281,14 @@ func (s *Server) handleKnowledgePost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	prev := s.cfg.Knowledge
+	restore := s.snapshot()
 	s.cfg.Knowledge = append(s.cfg.Knowledge, p)
 	if err := s.rebuild(); err != nil {
+		restore()
 		http.Error(w, "index failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if !s.saveOrUndo(w, func() { s.cfg.Knowledge = prev }) {
+	if !s.saveOrUndo(w, restore) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -346,6 +346,17 @@ func consoleHost(hostport string) bool {
 	return false
 }
 
+// snapshot returns a function that puts the configuration and the officer back as
+// they are now. Nothing is built again, so going back cannot fail. Callers hold s.mu.
+func (s *Server) snapshot() (restore func()) {
+	cfg, passages := s.cfg, s.cfg.Knowledge
+	off, embedNm, llmReady := s.off, s.embedNm, s.llmReady
+	return func() {
+		s.cfg, cfg.Knowledge = cfg, passages
+		s.off, s.embedNm, s.llmReady = off, embedNm, llmReady
+	}
+}
+
 // saveOrUndo writes the current config to its file, if it has one. When the write
 // fails it undoes the change, so that Herald keeps saying what a restart would load,
 // answers the request and returns false. Callers hold s.mu.
@@ -358,7 +369,6 @@ func (s *Server) saveOrUndo(w http.ResponseWriter, undo func()) bool {
 		return true
 	}
 	undo()
-	_ = s.rebuild()
 	http.Error(w, "not saved, nothing changed: "+err.Error(), http.StatusInternalServerError)
 	return false
 }

@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/MaxsysLab/herald/internal/embed"
 	"github.com/MaxsysLab/herald/internal/llm"
 )
 
@@ -290,5 +292,92 @@ func TestConsoleSaysWhenTheFileCannotBeWritten(t *testing.T) {
 	want := DefaultConfig()
 	if s.cfg.Profile.Name != want.Profile.Name || len(s.cfg.Knowledge) != len(want.Knowledge) {
 		t.Errorf("an unsaved change stayed: %q, %d passages", s.cfg.Profile.Name, len(s.cfg.Knowledge))
+	}
+}
+
+// stubEmbedder answers like an embeddings service for the first `good` calls and
+// fails after that.
+type stubEmbedder struct{ good atomic.Int32 }
+
+func (e *stubEmbedder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Input []string `json:"input"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	if e.good.Add(-1) < 0 {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{}`))
+		return
+	}
+	data := make([]map[string]any, len(req.Input))
+	for i := range data {
+		data[i] = map[string]any{"index": i, "embedding": []float32{1}}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+}
+
+func TestAFailedChangeLeavesTheConfigAndTheOfficerAsTheyWere(t *testing.T) {
+	for name, tc := range map[string]struct {
+		route, body string
+		indexes     int32 // how many times the change can be indexed
+		unwritable  bool
+	}{
+		"knowledge, indexing fails": {"/admin/knowledge", `{"source":"kb:x","text":"changed"}`, 0, false},
+		"config, indexing fails":    {"/admin/config", "", 0, false},
+		"knowledge, save fails":     {"/admin/knowledge", `{"source":"kb:x","text":"changed"}`, 1, true},
+		"config, save fails":        {"/admin/config", "", 1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub := &stubEmbedder{}
+			stub.good.Store(1) // the index built at start
+			embeddings := httptest.NewServer(stub)
+			defer embeddings.Close()
+			cfg := DefaultConfig()
+			cfg.Embed = embed.ProviderConfig{Provider: "custom", BaseURL: embeddings.URL, Model: "x"}
+			path := filepath.Join(t.TempDir(), "shop.json")
+			if err := cfg.Save(path); err != nil {
+				t.Fatal(err)
+			}
+			s, err := New(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			officerBefore, passages := s.off, len(s.cfg.Knowledge)
+			body := tc.body
+			if body == "" {
+				changed := *cfg
+				changed.Profile.Name = "Changed"
+				raw, err := json.Marshal(changed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = string(raw)
+			}
+			if tc.unwritable {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stub.good.Store(tc.indexes)
+
+			req := httptest.NewRequest(http.MethodPost, tc.route, strings.NewReader(body))
+			req.Host = "localhost:8080"
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, req)
+
+			if w.Code < 400 {
+				t.Fatalf("status %d, want the change refused", w.Code)
+			}
+			if s.off != officerBefore {
+				t.Error("a different officer is answering")
+			}
+			if s.cfg.Profile.Name != cfg.Profile.Name || len(s.cfg.Knowledge) != passages {
+				t.Errorf("the change stayed: %q, %d passages", s.cfg.Profile.Name, len(s.cfg.Knowledge))
+			}
+		})
 	}
 }

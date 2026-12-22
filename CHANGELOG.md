@@ -60,6 +60,8 @@ becomes `0.1.0` at the first release.
   leaves things as they were, instead of reporting it saved.
 - A save that fails part way, on a full disk for example, no longer damages the
   configuration file.
+- A change that cannot be indexed or saved leaves the running officer and the
+  configuration exactly as they were.
 - The quick start saves your configuration and needs no `make`. It also says that
   OpenAI and Grok need the provider set as well as the key.
 - Dependabot checks the Go modules and the pinned actions monthly.

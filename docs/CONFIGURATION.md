@@ -114,6 +114,27 @@ Raise it and the officer hands off more. Lower it and the officer answers more, 
 more risk of an answer that does not fit the question. Tune it by asking real customer
 questions in the console and watching the score beside each citation.
 
+## The console's host names
+
+The console at `/admin` has no sign-in, so it answers only under names that another
+website cannot borrow: `localhost`, an IP address and the name given to `-addr`. To
+open it under any other name, list that name in the `HERALD_CONSOLE_HOSTS`
+environment variable (comma-separated; a port is ignored):
+
+```bash
+export HERALD_CONSOLE_HOSTS=console.example.com
+```
+
+Behind a proxy, pass the browser's `Host` header through, port included, or saving
+is refused. In nginx:
+
+```nginx
+proxy_set_header Host $http_host;
+```
+
+Caddy does this by default. A listed name is not a password, so put a sign-in on the
+proxy.
+
 ## How a question is answered
 
 In this order:

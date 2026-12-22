@@ -30,12 +30,14 @@ import (
 
 // Server holds the live configuration and the officer built from it.
 type Server struct {
-	mu       sync.RWMutex
-	cfgPath  string // where config is persisted; empty = in-memory only
-	cfg      *config.ProjectConfig
-	off      *officer.Officer
-	embedNm  string
-	llmReady bool
+	mu      sync.RWMutex
+	cfgPath string // where config is persisted; empty = in-memory only
+	// listenHost is the name given to Run, which the console answers to.
+	listenHost string
+	cfg        *config.ProjectConfig
+	off        *officer.Officer
+	embedNm    string
+	llmReady   bool
 
 	dash   *htmltemplate.Template
 	widget *texttemplate.Template
@@ -144,6 +146,8 @@ func (s *Server) Handler() http.Handler {
 
 // Run starts the HTTP server.
 func (s *Server) Run(addr string) error {
+	// The console link printed for this address has to open.
+	s.listenHost = hostName(addr)
 	srv := &http.Server{Addr: addr, Handler: s.Handler()}
 	return srv.ListenAndServe()
 }
@@ -217,7 +221,7 @@ func (s *Server) handleGreeting(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	// The page carries the whole configuration, so a domain pointed at this machine
 	// must not be able to read it either.
-	if !consoleHost(r.Host) {
+	if !s.consoleHost(r.Host) {
 		http.Error(w, "the console is not served under this host name; list it in HERALD_CONSOLE_HOSTS", http.StatusForbidden)
 		return
 	}
@@ -244,7 +248,7 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
-	if !allowWrite(w, r) {
+	if !s.allowWrite(w, r) {
 		return
 	}
 	var cfg config.ProjectConfig
@@ -268,7 +272,7 @@ func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleKnowledgePost(w http.ResponseWriter, r *http.Request) {
-	if !allowWrite(w, r) {
+	if !s.allowWrite(w, r) {
 		return
 	}
 	var p knowledge.Passage
@@ -303,7 +307,7 @@ func (s *Server) handleWidgetJS(w http.ResponseWriter, r *http.Request) {
 // allowWrite refuses a change that did not come from the console's own page. The
 // console has no sign-in, so without this any web page open in the same browser
 // could post to it. When it refuses, it has already answered the request.
-func allowWrite(w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) allowWrite(w http.ResponseWriter, r *http.Request) bool {
 	refuse := func(status int, why string) bool {
 		http.Error(w, why, status)
 		return false
@@ -311,7 +315,7 @@ func allowWrite(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return refuse(http.StatusMethodNotAllowed, "POST only")
 	}
-	if !consoleHost(r.Host) {
+	if !s.consoleHost(r.Host) {
 		return refuse(http.StatusForbidden, "changes are not accepted under this host name; list it in HERALD_CONSOLE_HOSTS")
 	}
 	if origin := r.Header.Get("Origin"); origin != "" {
@@ -326,24 +330,35 @@ func allowWrite(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// consoleHost reports whether the console answers to this Host header. Anyone
-// can point a domain name at this machine, so only localhost, plain IP addresses and
-// the names the owner lists in HERALD_CONSOLE_HOSTS qualify.
-func consoleHost(hostport string) bool {
-	host, _, err := net.SplitHostPort(hostport)
-	if err != nil {
-		host = strings.Trim(hostport, "[]")
+// consoleHost reports whether the console answers to this Host header. Anyone can
+// point a domain name at this machine, so only localhost, plain IP addresses, the
+// name Herald was told to listen on and the names the owner lists in
+// HERALD_CONSOLE_HOSTS qualify.
+func (s *Server) consoleHost(hostport string) bool {
+	host := hostName(hostport)
+	if host == "" {
+		return false
 	}
-	host = strings.ToLower(host)
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") || net.ParseIP(host) != nil {
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || net.ParseIP(host) != nil || host == s.listenHost {
 		return true
 	}
 	for _, name := range strings.Split(os.Getenv("HERALD_CONSOLE_HOSTS"), ",") {
-		if host != "" && strings.EqualFold(strings.TrimSpace(name), host) {
+		if hostName(name) == host {
 			return true
 		}
 	}
 	return false
+}
+
+// hostName is the name in a host or host:port: in lower case, without the port, the
+// brackets of an IPv6 address or the dot that may end a name.
+func hostName(hostport string) string {
+	hostport = strings.TrimSpace(hostport)
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	return strings.ToLower(strings.TrimSuffix(host, "."))
 }
 
 // snapshot returns a function that puts the configuration and the officer back as

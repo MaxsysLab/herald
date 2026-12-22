@@ -122,10 +122,10 @@ ssh -L 8080:127.0.0.1:8080 you@your-server
 and open `http://localhost:8080/admin` in your browser. The console is reachable only
 through your SSH login.
 
-The console opens only at `localhost` or an IP address, and saves changes only from
-its own page. If you open it under another name, behind a proxy with a sign-in for
-example, list that name in `HERALD_CONSOLE_HOSTS` (comma-separated) and have the
-proxy pass the `Host` header through.
+The console opens only at `localhost`, an IP address or the name given to `-addr`,
+and saves changes only from its own page. To open it under another name, behind a
+proxy with a sign-in for example, see
+[the console's host names](CONFIGURATION.md#the-consoles-host-names).
 
 ## 5. Look after it
 

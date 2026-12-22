@@ -54,8 +54,8 @@ becomes `0.1.0` at the first release.
   longer used because two words happened to hash alike.
 - The console's write routes accept only JSON sent from the console's own page, so
   another web page cannot change the configuration. The console page itself is served
-  only under `localhost`, an IP address or a name in `HERALD_CONSOLE_HOSTS`, so a
-  domain pointed at the machine cannot read it.
+  only under `localhost`, an IP address, the name given to `-addr` or a name in
+  `HERALD_CONSOLE_HOSTS`, so a domain pointed at the machine cannot read it.
 - The console says when a change could not be written to the configuration file, and
   leaves things as they were, instead of reporting it saved.
 - A save that fails part way, on a full disk for example, no longer damages the

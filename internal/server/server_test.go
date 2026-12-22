@@ -381,3 +381,31 @@ func TestAFailedChangeLeavesTheConfigAndTheOfficerAsTheyWere(t *testing.T) {
 		})
 	}
 }
+
+func TestConsoleHostNamesAsPeopleWriteThem(t *testing.T) {
+	t.Setenv("HERALD_CONSOLE_HOSTS", "console.example:8443, other.example.")
+	s, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An impossible port: Run returns at once, having noted the name it was given.
+	_ = s.Run("ip6-localhost:-1")
+	h := s.Handler()
+	for host, want := range map[string]int{
+		"ip6-localhost:8080":   http.StatusOK, // the console link printed for -addr
+		"localhost.:8080":      http.StatusOK,
+		"console.example:8443": http.StatusOK,
+		"console.example":      http.StatusOK,
+		"other.example:8080":   http.StatusOK,
+		"rebound.example:8080": http.StatusForbidden,
+		"":                     http.StatusForbidden,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+		req.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("%q: status %d, want %d", host, w.Code, want)
+		}
+	}
+}

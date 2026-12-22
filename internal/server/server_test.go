@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MaxsysLab/herald/internal/llm"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {
@@ -164,5 +166,24 @@ func TestNewStopsWhenTheSampleCannotBeWritten(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "no-such-folder", "shop.json")
 	if _, err := New(path); err == nil {
 		t.Fatal("want an error when the sample cannot be written")
+	}
+}
+
+func TestChatStillAnswersWhenTheModelIsUnreachable(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.LLM = llm.ProviderConfig{Provider: "custom", BaseURL: "http://127.0.0.1:1/v1", Model: "x"}
+	path := filepath.Join(t.TempDir(), "shop.json")
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	r := postChat(t, ts.URL, "do you have wifi")
+	if r.Verdict != "answer" || !strings.Contains(r.Text, "BloomGuest") {
+		t.Fatalf("want the passage quoted, got %+v", r)
 	}
 }

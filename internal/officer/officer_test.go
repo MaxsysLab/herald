@@ -1,7 +1,11 @@
 package officer
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log"
+	"os"
 	"strings"
 	"testing"
 
@@ -208,6 +212,34 @@ func TestContainsAnyWholeWords(t *testing.T) {
 		t.Run(tc.query+"/"+tc.phrase, func(t *testing.T) {
 			if got := containsAny(tc.query, "nonmatching", tc.phrase); got != tc.want {
 				t.Fatalf("containsAny(%q, %q) = %v, want %v", tc.query, tc.phrase, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFailedOrEmptyDraftQuotesThePassage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		client *llm.FakeClient
+		logged string
+	}{
+		"error": {&llm.FakeClient{Err: errors.New("model is gone")}, "model is gone"},
+		"empty": {&llm.FakeClient{Reply: "  \n"}, "no text"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			log.SetOutput(&logs)
+			defer log.SetOutput(os.Stderr)
+			o := build(t)
+			o.LLM = tc.client
+			r := answer(t, o, "is there free wifi for guests")
+			if r.Verdict != core.VerdictAnswer || r.Text != "free guest wifi is available for all customers" {
+				t.Fatalf("want the passage quoted, got [%s] %q", r.Verdict, r.Text)
+			}
+			if !strings.Contains(logs.String(), tc.logged) {
+				t.Fatalf("reason not logged: %q", logs.String())
+			}
+			if tc.client.LastReq.MaxTokens < 1024 {
+				t.Fatalf("token ceiling too low for a reasoning model: %d", tc.client.LastReq.MaxTokens)
 			}
 		})
 	}

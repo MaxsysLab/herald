@@ -13,7 +13,9 @@ package officer
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"unicode"
@@ -27,6 +29,10 @@ import (
 // DefaultOfficerName is the persona the officer uses when the profile doesn't set one.
 // Unisex by design so the same default fits any business.
 const DefaultOfficerName = "Herald"
+
+// maxDraftTokens is a ceiling on the drafted reply, not a target. Models that reason
+// before they answer spend part of it first, so a tight ceiling can leave no answer.
+const maxDraftTokens = 2048
 
 // Officer answers customer queries for one business.
 type Officer struct {
@@ -99,25 +105,31 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 
 	// 4. Draft a grounded answer from the passages that cleared the threshold.
 	used := passagesAbove(top, o.minScore())
+	// The top passage, word for word: the answer when there is no generator or it fails.
+	quoted := core.Reply{
+		Verdict:   core.VerdictAnswer,
+		Text:      used[0].Passage.Text,
+		Citations: citations(used),
+	}
 	if o.LLM == nil {
-		// No generator wired: return the top passage verbatim rather than nothing.
-		return core.Reply{
-			Verdict:   core.VerdictAnswer,
-			Text:      used[0].Passage.Text,
-			Citations: citations(used),
-		}, nil
+		return quoted, nil
 	}
 	draft, err := o.LLM.Complete(ctx, llm.Request{
 		System:    o.systemPrompt(used),
 		Messages:  []llm.Message{{Role: llm.RoleUser, Content: q.Text}},
-		MaxTokens: 400,
+		MaxTokens: maxDraftTokens,
 	})
+	text := strings.TrimSpace(draft.Text)
+	if err == nil && text == "" {
+		err = errors.New("the model returned no text")
+	}
 	if err != nil {
-		return core.Reply{}, fmt.Errorf("officer: draft: %w", err)
+		log.Printf("herald: drafting with %s failed, quoting the passage instead: %v", o.LLM.Name(), err)
+		return quoted, nil
 	}
 	return core.Reply{
 		Verdict:   core.VerdictAnswer,
-		Text:      strings.TrimSpace(draft.Text),
+		Text:      text,
 		Citations: citations(used),
 	}, nil
 }

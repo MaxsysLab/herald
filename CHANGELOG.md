@@ -42,6 +42,10 @@ becomes `0.1.0` at the first release.
 
 - A configuration file that cannot be read is no longer replaced by the sample. Herald
   stops and names the file and the problem. A byte order mark is accepted.
+- The default Groq model is now `openai/gpt-oss-120b`; Groq has retired the earlier
+  one for free and developer accounts.
+- When the model call fails, or comes back empty or cut off, Herald quotes the passage
+  and logs why, instead of answering with an error.
 
 ### Known limits
 

@@ -20,7 +20,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 				{Name: "Cappuccino", Price: &knowledge.Money{Amount: "4.50", Currency: "USD"}},
 			},
 		},
-		LLM:      llm.ProviderConfig{Provider: "groq", Model: "llama-3.3-70b-versatile"},
+		LLM:      llm.ProviderConfig{Provider: "groq", Model: "openai/gpt-oss-120b"},
 		MinScore: 0.4,
 	}
 

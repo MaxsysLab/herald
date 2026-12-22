@@ -74,7 +74,7 @@ of a policy. The console's "Add knowledge" box appends to this list.
 
 | `Provider` | Default endpoint | Default model | Key from |
 |---|---|---|---|
-| `groq` (default) | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | `GROQ_API_KEY` |
+| `groq` (default) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `grok` | `https://api.x.ai/v1` | `grok-2-latest` | `XAI_API_KEY` |
 | `ollama` | `http://localhost:11434/v1` | `llama3.1` | none |
@@ -84,7 +84,8 @@ Set `BaseURL` or `Model` to override a default. Any endpoint that speaks the Ope
 chat-completions format works as `custom`. Claude is not wired yet.
 
 When a keyed provider has no key, Herald does not fail: it answers by quoting the
-best-matching passage word for word.
+best-matching passage word for word. It does the same when the model call fails, or
+comes back empty or cut off, and writes the reason to its log.
 
 **Keys belong in the environment, not in this file.** The `APIKey` field exists, but
 leave it empty and set the provider's environment variable instead, so that a copy of

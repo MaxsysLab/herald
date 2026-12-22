@@ -109,14 +109,13 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 
 	// 4. Draft a grounded answer from the passages that cleared the threshold.
 	used := passagesAbove(top, o.minScore())
-	// The top passage, word for word: the answer when there is no generator or it fails.
-	quoted := core.Reply{
-		Verdict:   core.VerdictAnswer,
-		Text:      used[0].Passage.Text,
-		Citations: citations(used),
-	}
 	if o.LLM == nil {
-		return quoted, nil
+		// No generator wired: return the top passage verbatim rather than nothing.
+		return core.Reply{
+			Verdict:   core.VerdictAnswer,
+			Text:      used[0].Passage.Text,
+			Citations: citations(used),
+		}, nil
 	}
 	draft, err := o.LLM.Complete(ctx, llm.Request{
 		System:    o.systemPrompt(used),
@@ -128,8 +127,10 @@ func (o *Officer) Answer(ctx context.Context, q core.Query) (core.Reply, error) 
 		err = errors.New("the model returned no text")
 	}
 	if err != nil {
-		log.Printf("herald: drafting with %s failed, quoting the passage instead: %v", o.LLM.Name(), err)
-		return quoted, nil
+		// A passage that only matched the question is not an answer to it, so a
+		// person takes over.
+		log.Printf("herald: drafting with %s failed, handing off: %v", o.LLM.Name(), err)
+		return o.escalate("drafting_failed", q.Text), nil
 	}
 	return core.Reply{
 		Verdict:   core.VerdictAnswer,

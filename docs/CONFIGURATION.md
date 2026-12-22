@@ -84,8 +84,9 @@ Set `BaseURL` or `Model` to override a default. Any endpoint that speaks the Ope
 chat-completions format works as `custom`. Claude is not wired yet.
 
 When a keyed provider has no key, Herald does not fail: it answers by quoting the
-best-matching passage word for word. It does the same when the model call fails, or
-comes back empty or cut off, and writes the reason to its log.
+best-matching passage word for word. When a model is set up and its call fails, or
+comes back empty or cut off, the question goes to a person, with the reason
+`drafting_failed`, and the log says why.
 
 **Keys belong in the environment, not in this file.** The `APIKey` field exists, but
 leave it empty and set the provider's environment variable instead, so that a copy of

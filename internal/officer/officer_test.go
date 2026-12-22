@@ -217,7 +217,7 @@ func TestContainsAnyWholeWords(t *testing.T) {
 	}
 }
 
-func TestFailedOrEmptyDraftQuotesThePassage(t *testing.T) {
+func TestFailedOrEmptyDraftIsHandedOff(t *testing.T) {
 	for name, tc := range map[string]struct {
 		client *llm.FakeClient
 		logged string
@@ -232,8 +232,11 @@ func TestFailedOrEmptyDraftQuotesThePassage(t *testing.T) {
 			o := build(t)
 			o.LLM = tc.client
 			r := answer(t, o, "is there free wifi for guests")
-			if r.Verdict != core.VerdictAnswer || r.Text != "free guest wifi is available for all customers" {
-				t.Fatalf("want the passage quoted, got [%s] %q", r.Verdict, r.Text)
+			if r.Verdict != core.VerdictEscalate || r.Escalation == nil || r.Escalation.Reason != "drafting_failed" {
+				t.Fatalf("want a handoff, got [%s] %q", r.Verdict, r.Text)
+			}
+			if strings.Contains(r.Text, "wifi") || len(r.Citations) != 0 {
+				t.Fatalf("the passage was still given as the answer: %q %v", r.Text, r.Citations)
 			}
 			if !strings.Contains(logs.String(), tc.logged) {
 				t.Fatalf("reason not logged: %q", logs.String())

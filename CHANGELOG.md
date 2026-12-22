@@ -44,8 +44,8 @@ becomes `0.1.0` at the first release.
   stops and names the file and the problem. A byte order mark is accepted.
 - The default Groq model is now `openai/gpt-oss-120b`; Groq has retired the earlier
   one for free and developer accounts.
-- When the model call fails, or comes back empty or cut off, Herald quotes the passage
-  and logs why, instead of answering with an error.
+- When the model call fails, or comes back empty or cut off, Herald hands the question
+  to a person and logs why, instead of answering with an error.
 - A greeting is answered with a greeting.
 - Service names and aliases match whole words only: "cap" no longer matches "capacity".
 - When two service names fit a question, the longer one wins, and "pastries" finds

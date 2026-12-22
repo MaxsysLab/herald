@@ -169,7 +169,7 @@ func TestNewStopsWhenTheSampleCannotBeWritten(t *testing.T) {
 	}
 }
 
-func TestChatStillAnswersWhenTheModelIsUnreachable(t *testing.T) {
+func TestChatHandsOffWhenTheModelIsUnreachable(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.LLM = llm.ProviderConfig{Provider: "custom", BaseURL: "http://127.0.0.1:1/v1", Model: "x"}
 	path := filepath.Join(t.TempDir(), "shop.json")
@@ -183,8 +183,8 @@ func TestChatStillAnswersWhenTheModelIsUnreachable(t *testing.T) {
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	r := postChat(t, ts.URL, "do you have wifi")
-	if r.Verdict != "answer" || !strings.Contains(r.Text, "BloomGuest") {
-		t.Fatalf("want the passage quoted, got %+v", r)
+	if r.Verdict != "escalate" || r.Escalation == nil || r.Escalation.Reason != "drafting_failed" {
+		t.Fatalf("want a handoff, got %+v", r)
 	}
 }
 

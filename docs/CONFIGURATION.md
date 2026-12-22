@@ -134,6 +134,7 @@ In this order:
    goes to a person, with the reason `ungrounded`. With the offline stand-in, a passage
    must also share a word with the question.
 
-Price and hours words, service names and aliases are matched as whole words, plurals
-included. A policy topic is matched anywhere inside the question, so "refund" also
+Price and hours words, service names and aliases are matched as whole words. Service
+names also match their regular plurals ("coffees", "boxes", "pastries"), and when two
+names fit, the longer one wins, so "iced coffee" is not priced as "coffee". A policy topic is matched anywhere inside the question, so "refund" also
 finds "refunds". Smarter matching is an open area for contributors.

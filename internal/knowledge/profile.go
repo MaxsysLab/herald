@@ -79,14 +79,17 @@ type BusinessProfile struct {
 }
 
 // FindService returns the service whose name or an alias matches query as whole
-// words (case-insensitive, plurals included), preferring an exact match. Returns nil
-// when nothing matches — the officer must then defer rather than invent.
+// words (case-insensitive, regular plurals included). An exact match wins; then the
+// longest name found in the query, so "iced coffee" is not taken for "coffee"; then a
+// name the query is part of. Returns nil when nothing matches — the officer must then
+// defer rather than invent.
 func (p *BusinessProfile) FindService(query string) *Service {
 	q := Words(query)
 	if len(q) == 0 {
 		return nil
 	}
-	var partial *Service
+	var named, within *Service
+	longest := 0
 	for i := range p.Services {
 		s := &p.Services[i]
 		for _, name := range append([]string{s.Name}, s.Aliases...) {
@@ -97,12 +100,18 @@ func (p *BusinessProfile) FindService(query string) *Service {
 			if slices.Equal(n, q) {
 				return s
 			}
-			if partial == nil && (hasPhrase(q, n) || hasPhrase(n, q)) {
-				partial = s
+			if len(n) > longest && hasPhrase(q, n) {
+				named, longest = s, len(n)
+			}
+			if within == nil && hasPhrase(n, q) {
+				within = s
 			}
 		}
 	}
-	return partial
+	if named != nil {
+		return named
+	}
+	return within
 }
 
 // Words splits s into lower-case words. Punctuation and spaces only separate.
@@ -126,6 +135,10 @@ func hasPhrase(text, phrase []string) bool {
 func isWordOrPlural(word, base string) bool {
 	if word == base || word == base+"s" {
 		return true
+	}
+	// "pastry" becomes "pastries"; after a vowel the y stays ("days").
+	if n := len(base); n > 1 && base[n-1] == 'y' && !strings.ContainsRune("aeiou", rune(base[n-2])) {
+		return word == base[:n-1]+"ies"
 	}
 	for _, end := range []string{"s", "x", "z", "ch", "sh"} {
 		if strings.HasSuffix(base, end) {

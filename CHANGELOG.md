@@ -48,6 +48,8 @@ becomes `0.1.0` at the first release.
   and logs why, instead of answering with an error.
 - A greeting is answered with a greeting.
 - Service names and aliases match whole words only: "cap" no longer matches "capacity".
+- When two service names fit a question, the longer one wins, and "pastries" finds
+  "Pastry".
 - With the offline embedder, a passage that shares no word with the question is no
   longer used because two words happened to hash alike.
 - The console's write routes accept only JSON sent from the console's own page, so

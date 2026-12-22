@@ -86,3 +86,21 @@ func TestFindServiceMatchesWholeWords(t *testing.T) {
 		}
 	}
 }
+
+func TestFindServiceTakesTheLongestName(t *testing.T) {
+	p := &BusinessProfile{Services: []Service{
+		{Name: "Coffee"},
+		{Name: "Iced Coffee"},
+		{Name: "Pastry"},
+	}}
+	for query, want := range map[string]string{
+		"How much is an iced coffee?":  "Iced Coffee",
+		"two iced coffees, what cost?": "Iced Coffee",
+		"How much is a coffee?":        "Coffee",
+		"How much are your pastries?":  "Pastry",
+	} {
+		if got := p.FindService(query); got == nil || got.Name != want {
+			t.Errorf("FindService(%q) = %v, want %s", query, got, want)
+		}
+	}
+}

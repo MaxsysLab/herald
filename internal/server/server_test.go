@@ -233,3 +233,29 @@ func TestWriteRoutesAcceptOnlyTheConsolesOwnPage(t *testing.T) {
 		}
 	}
 }
+
+func TestConsolePageIsServedOnlyUnderItsOwnHostNames(t *testing.T) {
+	t.Setenv("HERALD_CONSOLE_HOSTS", "console.example")
+	s, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	for host, want := range map[string]int{
+		"localhost:8080":       http.StatusOK,
+		"127.0.0.1:8080":       http.StatusOK,
+		"console.example":      http.StatusOK,
+		"rebound.example:8080": http.StatusForbidden,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+		req.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("%s: status %d, want %d", host, w.Code, want)
+		}
+		if shown := strings.Contains(w.Body.String(), "Cappuccino"); shown != (want == http.StatusOK) {
+			t.Errorf("%s: configuration shown = %v", host, shown)
+		}
+	}
+}

@@ -215,6 +215,12 @@ func (s *Server) handleGreeting(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
+	// The page carries the whole configuration, so a domain pointed at this machine
+	// must not be able to read it either.
+	if !consoleHost(r.Host) {
+		http.Error(w, "the console is not served under this host name; list it in HERALD_CONSOLE_HOSTS", http.StatusForbidden)
+		return
+	}
 	s.mu.RLock()
 	cfg := s.cfg
 	pretty, _ := json.MarshalIndent(cfg, "", "  ")
@@ -315,7 +321,7 @@ func allowWrite(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// consoleHost reports whether changes are accepted under this Host header. Anyone
+// consoleHost reports whether the console answers to this Host header. Anyone
 // can point a domain name at this machine, so only localhost, plain IP addresses and
 // the names the owner lists in HERALD_CONSOLE_HOSTS qualify.
 func consoleHost(hostport string) bool {

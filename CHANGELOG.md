@@ -51,8 +51,9 @@ becomes `0.1.0` at the first release.
 - With the offline embedder, a passage that shares no word with the question is no
   longer used because two words happened to hash alike.
 - The console's write routes accept only JSON sent from the console's own page, so
-  another web page cannot change the configuration. A console opened under a domain
-  name needs that name in `HERALD_CONSOLE_HOSTS`.
+  another web page cannot change the configuration. The console page itself is served
+  only under `localhost`, an IP address or a name in `HERALD_CONSOLE_HOSTS`, so a
+  domain pointed at the machine cannot read it.
 - The quick start saves your configuration and needs no `make`. It also says that
   OpenAI and Grok need the provider set as well as the key.
 - Dependabot checks the Go modules and the pinned actions monthly.

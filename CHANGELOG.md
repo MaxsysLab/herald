@@ -55,6 +55,7 @@ becomes `0.1.0` at the first release.
   name needs that name in `HERALD_CONSOLE_HOSTS`.
 - The quick start saves your configuration and needs no `make`. It also says that
   OpenAI and Grok need the provider set as well as the key.
+- Dependabot checks the Go modules and the pinned actions monthly.
 
 ### Known limits
 

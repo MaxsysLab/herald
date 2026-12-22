@@ -23,7 +23,7 @@ becomes `0.1.0` at the first release.
   OpenAI-compatible endpoint.
 - Embedders: an offline stand-in for tests and demos, and hosted OpenAI or Voyage.
 - An offline demo (`herald demo`) that needs no API keys.
-- Design documents: the v1 design, and a note of channel-layer patterns to consider.
+- Design document: the v1 design.
 
 ### Project
 
@@ -53,6 +53,8 @@ becomes `0.1.0` at the first release.
 - The console's write routes accept only JSON sent from the console's own page, so
   another web page cannot change the configuration. A console opened under a domain
   name needs that name in `HERALD_CONSOLE_HOSTS`.
+- The quick start saves your configuration and needs no `make`. It also says that
+  OpenAI and Grok need the provider set as well as the key.
 
 ### Known limits
 

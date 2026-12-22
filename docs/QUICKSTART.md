@@ -13,15 +13,15 @@ nothing else to install.
 ```bash
 git clone https://github.com/MaxsysLab/herald
 cd herald
-make check     # gofmt, go vet, go test
+go test ./...
 ```
 
-All tests should pass.
+All tests should pass. If you have `make`, `make check` also formats and vets.
 
 ## 3. Run the offline demo
 
 ```bash
-make demo
+go run ./cmd/herald demo
 ```
 
 The demo sets up a sample café and asks five questions:
@@ -128,9 +128,13 @@ Without a key, Herald quotes the best-matching knowledge passage word for word. 
 an LLM key it phrases the answer naturally, still held to the retrieved passages.
 
 ```bash
-export GROQ_API_KEY=...        # or OPENAI_API_KEY, XAI_API_KEY; see CONFIGURATION.md
+export GROQ_API_KEY=...
 go run ./cmd/herald serve -addr 127.0.0.1:8080 -config my-business.local.json
 ```
+
+Groq is the provider set by default. For OpenAI or Grok, export `OPENAI_API_KEY` or
+`XAI_API_KEY` and also set `Provider` in the `llm` section of your configuration to
+`openai` or `grok`; [CONFIGURATION.md](CONFIGURATION.md) lists the providers.
 
 The console's status line changes from "verbatim (no key)" to "drafting". Before you
 do this, read [DATA.md](DATA.md): with a key set, customer questions are sent to that

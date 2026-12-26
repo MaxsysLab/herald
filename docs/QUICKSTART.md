@@ -93,6 +93,13 @@ curl -s -X POST http://localhost:8080/api/chat \
 {"verdict":"answer","text":"Cold Brew is USD 5.25.","citations":[{"source":"profile:pricing","quote":"Cold Brew: USD 5.25","score":1}]}
 ```
 
+The `curl` commands here are written for Linux and macOS. In Windows PowerShell, ask
+the same question this way:
+
+```powershell
+(Invoke-RestMethod http://localhost:8080/api/chat -Method Post -ContentType 'application/json' -Body '{"message":"How much is a cold brew?"}').text
+```
+
 A question the knowledge base cannot support is handed off:
 
 ```bash
